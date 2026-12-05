@@ -5,6 +5,8 @@ outputs/*
 !outputs/.gitkeep
 sample_data/*.tif
 sample_data/*.tiff
+sample_data/eurosat_sample/
+*.zip
 *.log
 *.pt
 *.pth

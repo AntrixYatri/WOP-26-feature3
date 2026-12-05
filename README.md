@@ -434,7 +434,57 @@ outputs copied from a previous run of the original pipeline on
 **Does this classify land cover?** No. It only produces embeddings. Any
 classification accuracy would depend on a separate downstream model and data.
 
-## 29. References
+## 29. Feature 3: Telecom, Power Grid & Renewable Site Feasibility
+
+The `site_feasibility/` package bridges TerraMind embeddings (or Sentinel-2
+GeoTIFFs) into land cover classes/polygons and three site-screening sub-modules:
+
+- **Downstream Land Cover Layer** (`site_feasibility/land_cover.py`): supports
+  both 4-class (`water`, `urban`, `forest`, `agriculture`) and extended 6-class
+  (`+ barren`, `plantation`) schemes, a trainable/loadable classifier head
+  (`numpy`, `sklearn`, or `torch` backend), deterministic fallbacks when weights
+  are absent (clearly flagged in `provenance`), GeoJSON vectorization, and
+  parcel/corridor zonal summaries.
+- **Sub-module A — Telecom RF Clutter & Attenuation**
+  (`site_feasibility/telecom_rf.py`): maps land cover to clutter categories
+  (`dense_vegetation`, `open`, `suburban`, `dense_urban`, `water`), computes
+  segment lengths, estimates ITU-R P.833-style vegetation loss + per-km clutter
+  loss with canopy height (raster or flagged class-based fallback), and outputs
+  recommended tower height, coverage risk, and alternate site rankings
+  (pre-screening only; not a ray-tracing RF tool).
+- **Sub-module B — Transmission Corridor Vegetation Encroachment**
+  (`site_feasibility/transmission.py`): buffers corridor polylines by
+  RoW half-width + safety margin, computes tree canopy fraction, multi-date
+  change (before/after land cover or TerraMind embeddings), and canopy height
+  clearance risk, ranking spans for drone/LiDAR inspection.
+- **Sub-module C — Solar & Utility Site Screening**
+  (`site_feasibility/solar_screening.py`): applies configurable hard exclusions
+  (protected areas, water/wetlands, dense urban, DEM slope threshold), soft
+  exclusions (prime irrigated cropland with NDVI/multi-season greenness,
+  plantations), and explainable multi-factor scoring with GeoJSON + summary
+  outputs and deterministic SHA-256 manifest hashes.
+
+### Running Feature 3 via CLI
+
+```powershell
+python -m site_feasibility `
+  --raster sample_data/River_2.tif `
+  --scheme extended `
+  --links links.geojson `
+  --corridors corridors.geojson `
+  --parcels parcels.geojson `
+  --output-dir outputs/site_feasibility
+```
+
+### Running All Unit & Integration Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+---
+
+## 30. References
 
 - IBM-ESA TerraMind 1.0 Base model card:
   `ibm-esa-geospatial/TerraMind-1.0-base` on Hugging Face.

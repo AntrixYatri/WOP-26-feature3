@@ -7,6 +7,16 @@ terratorch
 rasterio
 numpy
 
+# Downstream land cover & Feature 3 site-feasibility screening
+shapely
+scikit-learn
+# Pin pandas < 3.0 for Windows Smart App Control wheel compatibility with terratorch
+pandas>=2.1.1,<3.0
+
+# Lightweight FastAPI service layer
+fastapi
+uvicorn
+
 # ---------------------------------------------------------------------------
 # Tested together on Windows 11, Python 3.14.7, NVIDIA RTX 3050 6 GB:
 #   torch==2.14.1+cu126
