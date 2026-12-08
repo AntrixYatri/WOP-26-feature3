@@ -1,0 +1,189 @@
+/* ============================================================================
+ * TerraLedger Shared Platform Design Tokens (theme.css)
+ *
+ * Reusable across all TerraMind-Sentinel2 hackathon modules:
+ *   - Feature 1: Land Cover Classification
+ *   - Feature 2: Multi-Date Change Detection
+ *   - Feature 3: Telecom, Power Grid & Renewable Site Feasibility
+ *   - Feature 4: Water & Wetland Monitoring
+ *   - Feature 5: Provenance & CAMPA Audit
+ *
+ * Teammates: import this stylesheet first (`@import "./theme.css";` or `<link>`)
+ * to inherit consistent colors, typography, spacing, radii, and status pills.
+ * ========================================================================== */
+
+:root {
+  /* ---- Color Palette: Earthy Forest Green & Warm Satellite Amber ---- */
+  --color-forest-950: #0F1F15;
+  --color-forest-900: #162B1E;
+  --color-forest-800: #1E3B29;
+  --color-forest-700: #254D34;
+  --color-forest-600: #2E6341;
+  --color-forest-100: #E6F0E9;
+  --color-forest-50:  #F2F7F4;
+
+  --color-amber-500: #EAB308;
+  --color-amber-400: #FACC15;
+  --color-amber-300: #FDE047;
+  --color-amber-100: #FEF3C7;
+  --color-amber-50:  #FEFCE8;
+  --color-amber-900: #422006;
+
+  /* ---- Surfaces & Backgrounds ---- */
+  --bg-app:            #F6F7F2;
+  --bg-surface:        #FFFFFF;
+  --bg-surface-subtle: #F0F2EB;
+  --bg-surface-hover:  #F8F9F4;
+  --bg-sidebar:        var(--color-forest-900);
+  --bg-sidebar-card:   rgba(255, 255, 255, 0.055);
+  --bg-sidebar-hover:  rgba(255, 255, 255, 0.095);
+  --bg-map-canvas:     #0C1710;
+  --grid-map-minor:    rgba(163, 217, 177, 0.045);
+  --grid-map-major:    rgba(250, 204, 21, 0.085);
+
+  /* ---- Typography Colors ---- */
+  --text-primary:         #172119;
+  --text-secondary:       #526055;
+  --text-muted:           #7B877D;
+  --text-on-dark:         #F3F6F3;
+  --text-on-dark-muted:   #A3B5A8;
+
+  /* ---- Borders & Scrollbars ---- */
+  --border-subtle:   #E5E8DF;
+  --border-default:  #D3D8CB;
+  --border-on-dark:  rgba(255, 255, 255, 0.11);
+
+  --scrollbar-track-dark:       var(--color-forest-950);
+  --scrollbar-thumb-dark:       var(--color-forest-600);
+  --scrollbar-thumb-dark-hover: var(--color-amber-400);
+
+  /* ---- Status & Risk Semantics ---- */
+  --status-pass-bg: #DCFCE7;
+  --status-pass-fg: #166534;
+  --status-warn-bg: #FEF3C7;
+  --status-warn-fg: #92400E;
+  --status-fail-bg: #FEE2E2;
+  --status-fail-fg: #991B1B;
+  --status-info-bg: #E6F0E9;
+  --status-info-fg: #1E3B29;
+
+  /* ---- Typography Scale ---- */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs:   0.75rem;   /* 12px */
+  --text-sm:   0.8125rem; /* 13px */
+  --text-base: 0.875rem;  /* 14px */
+  --text-md:   0.9375rem; /* 15px */
+  --text-lg:   1.0625rem; /* 17px */
+  --text-xl:   1.25rem;   /* 20px */
+
+  /* ---- Spacing Scale (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---- Radii & Shadows ---- */
+  --radius-sm:   6px;
+  --radius-md:   10px;
+  --radius-lg:   14px;
+  --radius-pill: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(15, 31, 21, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 31, 21, 0.06), 0 1px 2px rgba(15, 31, 21, 0.04);
+  --shadow-md: 0 8px 20px rgba(15, 31, 21, 0.08);
+
+  /* ---- Layout Dimensions ---- */
+  --sidebar-width: 304px;
+}
+
+/* ---- Shared Reset & Base Primitives ---- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  color: var(--text-primary);
+  background-color: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Reusable Status Pills (shared across all modules) ---- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.b-pass, .b-low, .b-connected {
+  background-color: var(--status-pass-bg);
+  color: var(--status-pass-fg);
+}
+
+.b-soft_flag, .b-moderate, .b-standby {
+  background-color: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+
+.b-fail, .b-high, .b-critical, .b-invalid {
+  background-color: var(--status-fail-bg);
+  color: var(--status-fail-fg);
+}
+
+.b-info {
+  background-color: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* ---- Reusable Dark-Green / Warm-Amber Scrollbar Utility (shared across modules) ---- */
+.tm-scrollbar,
+.sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb-dark) var(--scrollbar-track-dark);
+  scrollbar-gutter: stable;
+}
+
+.tm-scrollbar::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tm-scrollbar::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track {
+  background: var(--scrollbar-track-dark);
+}
+
+.tm-scrollbar::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-dark);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--scrollbar-track-dark);
+}
+
+.tm-scrollbar::-webkit-scrollbar-thumb:hover,
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-dark-hover);
+}

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- TODO(hub-shell): Document title is synced from window.INTEGRATION_CONFIG.moduleName on init -->
+  <title>TerraMind-Sentinel2 — Feature 3 Site Feasibility Viewer</title>
+
+  <!-- Leaflet 1.9.4 (CDN-only, zero build step) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/theme.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =====================================================================
+         Persistent Left Sidebar: Hub Nav + Collapsible Control Groups
+         ===================================================================== -->
+    <aside class="sidebar tm-scrollbar">
+      <div class="brand-block">
+        <div class="brand-row">
+          <span class="brand-logo">
+            <span class="brand-mark">TM</span>
+            <span>TerraLedger</span>
+          </span>
+          <span class="api-pill" title="Backend API connectivity">
+            <span id="apiStatusDot" class="status-dot"></span>
+            <span id="apiStatusText">Checking...</span>
+          </span>
+        </div>
+        <!-- TODO(hub-shell): Populated dynamically from window.INTEGRATION_CONFIG.moduleSubtitle -->
+        <p id="shellModuleSubtitle" class="module-subtitle">
+          Feature 3: Telecom, Power Grid &amp; Renewable Site Feasibility
+        </p>
+      </div>
+
+      <a id="btnBackHome" class="hub-back-link" href="#">
+        <span>&larr;</span>
+        <span id="backHomeLabel">Back to Main Hub</span>
+      </a>
+
+      <!-- Collapsible Group 1: Scenario Switcher & Quick Actions -->
+      <details class="sidebar-group" open>
+        <summary class="sidebar-summary">Scenario &amp; Demo Runner</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Active Scenario
+            <select id="scenarioSelect" class="select-dark">
+              <option value="karnataka" selected>Karnataka Scenario (Pavagada–Malnad)</option>
+              <option value="default:fitted">Default Demo (Fitted Model)</option>
+              <option value="default:fallback">Default Demo (Fallback Mode)</option>
+            </select>
+          </label>
+          <div class="btn-row">
+            <button id="btnLivePost" class="btn btn-accent" type="button" title="Execute live POST /v1/feasibility/corridor">
+              Run Live POST
+            </button>
+            <button id="btnReload" class="btn btn-ghost-dark" type="button">
+              Reload
+            </button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 2: Real Sentinel-2 GeoTIFF / Custom Input -->
+      <details class="sidebar-group" id="realDataCard" open>
+        <summary class="sidebar-summary">Real Sentinel-2 GeoTIFF Input</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Sample Tile
+            <select id="realTileSelect" class="select-dark">
+              <option value="">Loading sample tiles...</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Raster Path (.tif)
+            <input id="rasterPathInput" class="input-dark" type="text" placeholder="sample_data/eurosat_sample/Forest_1.tif" />
+          </label>
+          <label class="field-label">
+            DEM Path (optional)
+            <input id="demPathInput" class="input-dark" type="text" placeholder="Optional DEM GeoTIFF" />
+          </label>
+          <label class="field-label">
+            Canopy Height Path (optional)
+            <input id="canopyPathInput" class="input-dark" type="text" placeholder="Optional canopy height GeoTIFF" />
+          </label>
+          <div class="checkbox-row">
+            <label><input id="chkOffline" type="checkbox" /> Offline mode</label>
+            <label><input id="chkDemoWeights" type="checkbox" checked /> Demo weights</label>
+          </div>
+          <button id="btnRunReal" class="btn btn-accent" type="button">Run Real GeoTIFF</button>
+          <div id="realStatus" class="inline-status"></div>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 3: Reusable Connected Modules Panel -->
+      <details class="sidebar-group" id="moduleHooksCard" open>
+        <summary class="sidebar-summary">Platform Modules</summary>
+        <div id="moduleList" class="sidebar-group-body">Loading modules...</div>
+      </details>
+    </aside>
+
+    <!-- =====================================================================
+         Main Dashboard Workspace
+         ===================================================================== -->
+    <main class="main-area">
+      <!-- Top Workspace Bar -->
+      <header class="workspace-header">
+        <div class="title-cluster">
+          <!-- TODO(hub-shell): Replace fallback heading via window.INTEGRATION_CONFIG when reused -->
+          <h1 id="activeScenarioHeading">Karnataka Scenario (Pavagada–Malnad)</h1>
+          <span id="modeBadge" class="badge b-info">Loading...</span>
+        </div>
+
+        <div class="layer-filter-bar" aria-label="Map Layer Visibility">
+          <label class="filter-chip"><input id="chkLandCover" type="checkbox" checked /> Land Cover</label>
+          <label class="filter-chip"><input id="chkSolar" type="checkbox" checked /> Solar Parcels</label>
+          <label class="filter-chip"><input id="chkTx" type="checkbox" checked /> TX Spans</label>
+          <label class="filter-chip"><input id="chkTelecom" type="checkbox" checked /> Telecom Links</label>
+        </div>
+      </header>
+
+      <!-- Visual Centerpiece: Real Leaflet GeoJSON Map + Contextual Inspector & Provenance -->
+      <section class="hero-grid">
+        <div class="card map-card">
+          <div class="map-toolbar">
+            <div class="map-readout mono">
+              <span id="crsReadout">CRS: EPSG:4326</span>
+              <span>&bull;</span>
+              <span id="coordReadout">Cursor: —</span>
+              <span id="basemapNotice" class="basemap-notice"></span>
+            </div>
+            <div class="map-controls">
+              <select id="basemapSelect" class="select-light" title="Basemap Layer (defaults to offline-safe CSS grid)">
+                <option value="offline" selected>Basemap: Offline Grid</option>
+                <option value="carto_dark">Basemap: CARTO Dark</option>
+                <option value="osm">Basemap: OpenStreetMap</option>
+                <option value="satellite">Basemap: Esri Satellite</option>
+              </select>
+              <button id="btnZoomIn" class="btn btn-light" type="button" title="Zoom In">+</button>
+              <button id="btnZoomOut" class="btn btn-light" type="button" title="Zoom Out">&minus;</button>
+              <button id="btnResetView" class="btn btn-light" type="button" title="Fit map to GeoJSON bounds">Fit View</button>
+            </div>
+          </div>
+
+          <div id="mapView" class="map-viewport is-offline-grid" aria-label="Interactive Geospatial Feasibility Map"></div>
+
+          <div class="legend-grid" id="structuredLegend">
+            <div class="legend-col">
+              <h3>Land Cover Fill</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch" style="background:#2A8C82"></i>Water</span>
+                <span class="legend-item"><i class="swatch" style="background:#7A8278"></i>Urban</span>
+                <span class="legend-item"><i class="swatch" style="background:#246B38"></i>Forest</span>
+                <span class="legend-item"><i class="swatch" style="background:#E5B82E"></i>Agriculture</span>
+                <span class="legend-item"><i class="swatch" style="background:#D8CFA8"></i>Barren</span>
+                <span class="legend-item"><i class="swatch" style="background:#659B38"></i>Plantation</span>
+                <span class="legend-item"><i class="swatch" style="background:#A39E52"></i>Uncertain</span>
+              </div>
+            </div>
+            <div class="legend-col">
+              <h3>Solar Parcel Status</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch outline" style="border-color:#22C55E"></i>Pass</span>
+                <span class="legend-item"><i class="swatch outline" style="border-color:#FACC15"></i>Soft Flag</span>
+                <span class="legend-item"><i class="swatch outline" style="border-color:#EF4444"></i>Fail</span>
+              </div>
+            </div>
+            <div class="legend-col">
+              <h3>TX Corridor &amp; Telecom</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch" style="background:rgba(74,222,128,0.65)"></i>TX Low</span>
+                <span class="legend-item"><i class="swatch" style="background:rgba(250,204,21,0.75)"></i>TX Mod</span>
+                <span class="legend-item"><i class="swatch" style="background:rgba(239,68,68,0.78)"></i>TX Critical</span>
+                <span class="legend-item"><i class="swatch line" style="background:#FDE047"></i>RF Low dB</span>
+                <span class="legend-item"><i class="swatch line" style="background:#F87171"></i>RF High dB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-stack">
+          <!-- Selected Feature Inspector (populated from real GeoJSON properties) -->
+          <div class="card">
+            <div class="card-header">
+              <h2 id="inspectorTitle">Feature Inspector</h2>
+              <button id="btnClearSelection" class="btn btn-light" type="button" style="display:none; padding:3px 8px;">Clear</button>
+            </div>
+            <div id="inspectorBox" class="card-body"></div>
+          </div>
+
+          <!-- Provenance & Reproducibility -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Provenance &amp; Reproducibility</h2>
+            </div>
+            <div class="card-body">
+              <div id="provenanceBox" class="kv-list">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Three Ranked Result Cards -->
+      <section class="tables-grid">
+        <div class="card">
+          <div class="card-header">
+            <!-- TODO(hub-shell): Card headings specific to Feature 3 sub-modules -->
+            <h2>Solar &amp; Utility Site Screening</h2>
+            <span id="solarCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Parcel</th><th>Status</th><th>Score</th><th>Reason</th></tr>
+              </thead>
+              <tbody id="solarTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Transmission Corridor Spans</h2>
+            <span id="txCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Span</th><th>Risk</th><th>Score</th><th>Canopy / &Delta;</th></tr>
+              </thead>
+              <tbody id="txTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Telecom RF Site Ranking</h2>
+            <span id="telecomCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div id="canopySensitivityBox"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Site</th><th>Risk</th><th>Loss (dB)</th><th>Tower</th></tr>
+              </thead>
+              <tbody id="telecomTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screening Scope & Caveats -->
+      <footer class="caveats-grid">
+        <div>
+          <strong>Telecom RF Pre-Screening</strong>
+          Coarse satellite clutter + ITU-R P.833 woodland loss estimate only; not a ray-tracing or full-wave RF propagation tool.
+        </div>
+        <div>
+          <strong>10 m Corridor Triage</strong>
+          Sentinel-2 screening prioritizes high-risk spans for targeted drone/LiDAR inspection; it does not detect single-branch wire clearance.
+        </div>
+        <div>
+          <strong>Model Governance</strong>
+          Demo checkpoints validate end-to-end head loading; production regional use requires fine-tuning on labeled regional TerraMind embeddings.
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Leaflet 1.9.4 JS with automatic secondary CDN fallback -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+    onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';"
+  ></script>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

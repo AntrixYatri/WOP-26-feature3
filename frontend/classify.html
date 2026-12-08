@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraMind-Sentinel2 — Land Cover Classification</title>
+
+  <!-- Leaflet 1.9.4 (CDN-only, zero build step) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/theme.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =====================================================================
+         Persistent Left Sidebar: Hub Nav + Collapsible Classification Controls
+         ===================================================================== -->
+    <aside class="sidebar tm-scrollbar">
+      <div class="brand-block">
+        <div class="brand-row">
+          <span class="brand-logo">
+            <span class="brand-mark">TM</span>
+            <span>TerraLedger</span>
+          </span>
+          <span class="api-pill" title="Backend API connectivity">
+            <span id="apiStatusDot" class="status-dot"></span>
+            <span id="apiStatusText">Checking...</span>
+          </span>
+        </div>
+        <p id="shellModuleSubtitle" class="module-subtitle">
+          Module 1: Sentinel-2 Land Cover Classification &amp; Vectorization
+        </p>
+      </div>
+
+      <a id="btnBackHome" class="hub-back-link" href="#">
+        <span>&larr;</span>
+        <span id="backHomeLabel">Back to Main Hub</span>
+      </a>
+
+      <!-- Collapsible Group 1: Demo Fixture & Class Scheme (ps4 vs full) -->
+      <details class="sidebar-group" open>
+        <summary class="sidebar-summary">Demo &amp; Class Scheme</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Class Scheme (`scheme=ps4|full`)
+            <select id="schemeSelect" class="select-dark">
+              <option value="full" selected>full — 6-Class Extended (+Barren, Plantation)</option>
+              <option value="ps4">ps4 — 4-Class Core (Water, Urban, Forest, Agri)</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Cached Demo Fixture
+            <select id="demoScenarioSelect" class="select-dark">
+              <option value="karnataka" selected>Karnataka Tumakuru Mosaic (120 ha)</option>
+              <option value="eurosat">EuroSAT MS Sentinel-2 Sample Tile</option>
+            </select>
+          </label>
+          <div class="btn-row">
+            <button id="btnLoadDemo" class="btn btn-accent" type="button">Load Cached Demo</button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 2: GeoTIFF Upload / Staged Tile POST /v1/classify -->
+      <details class="sidebar-group" open>
+        <summary class="sidebar-summary">GeoTIFF Upload (`POST /v1/classify`)</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Upload Sentinel-2 GeoTIFF (.tif)
+            <input id="geotiffFileInput" class="input-dark" type="file" accept=".tif,.tiff" />
+          </label>
+          <label class="field-label">
+            Or Staged EuroSAT Sample Tile
+            <select id="stagedTileSelect" class="select-dark">
+              <option value="">Loading staged tiles...</option>
+            </select>
+          </label>
+          <div class="btn-row">
+            <label class="field-label" style="flex:1">
+              MMU (ha)
+              <input id="mmuInput" class="input-dark" type="number" step="0.1" min="0" value="0.5" />
+            </label>
+            <label class="field-label" style="flex:1">
+              Simplify (m)
+              <input id="simplifyInput" class="input-dark" type="number" step="1" min="0" value="10" />
+            </label>
+          </div>
+          <div class="checkbox-row">
+            <label><input id="chkOffline" type="checkbox" checked /> Offline fast</label>
+            <label><input id="chkDemoWeights" type="checkbox" checked /> Demo weights</label>
+          </div>
+          <button id="btnRunUpload" class="btn btn-accent" type="button">Classify GeoTIFF</button>
+          <div id="classifyStatus" class="inline-status"></div>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 3: AOI Polygon + Date Range Auto-Fetch -->
+      <details class="sidebar-group">
+        <summary class="sidebar-summary">AOI Polygon + Date Range</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            AOI Polygon GeoJSON (EPSG:4326)
+            <textarea id="aoiInput" class="textarea-dark">{
+  "type": "Polygon",
+  "coordinates": [[[76.851, 14.008], [76.862, 14.008], [76.862, 14.017], [76.851, 14.017], [76.851, 14.008]]]
+}</textarea>
+          </label>
+          <div class="btn-row">
+            <label class="field-label" style="flex:1">
+              Start Date
+              <input id="startDateInput" class="input-dark" type="date" value="2025-01-15" />
+            </label>
+            <label class="field-label" style="flex:1">
+              End Date
+              <input id="endDateInput" class="input-dark" type="date" value="2025-02-14" />
+            </label>
+          </div>
+          <button id="btnRunAoi" class="btn btn-ghost-dark" type="button">Classify AOI + Dates</button>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 4: Reusable Connected Modules Panel -->
+      <details class="sidebar-group" id="moduleHooksCard" open>
+        <summary class="sidebar-summary">Platform Modules</summary>
+        <div id="moduleList" class="sidebar-group-body">Loading modules...</div>
+      </details>
+    </aside>
+
+    <!-- =====================================================================
+         Main Dashboard Workspace
+         ===================================================================== -->
+    <main class="main-area">
+      <header class="workspace-header">
+        <div class="title-cluster">
+          <h1 id="activeScenarioHeading">Land Cover Classification</h1>
+          <span id="schemeBadge" class="badge b-info">SCHEME: FULL</span>
+          <span id="modeBadge" class="badge b-pass">Loading...</span>
+        </div>
+
+        <div class="layer-filter-bar" aria-label="Map Layer Visibility">
+          <label class="filter-chip"><input id="chkClassifiedPolygons" type="checkbox" checked /> Classified Vector Polygons</label>
+        </div>
+      </header>
+
+      <!-- KPI Summary Strip -->
+      <section class="kpi-strip">
+        <div class="kpi-card">
+          <span class="kpi-label">Classified Area</span>
+          <span id="kpiArea" class="kpi-value">—</span>
+          <span id="kpiDominant" class="kpi-sub">Dominant: —</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Vector Polygons</span>
+          <span id="kpiPolygons" class="kpi-value">—</span>
+          <span id="kpiMmu" class="kpi-sub">MMU: 0.5 ha (~50 px)</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Mean Confidence</span>
+          <span id="kpiConfidence" class="kpi-value">—</span>
+          <span id="kpiFallbackSub" class="kpi-sub">Model status</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Vector Simplification</span>
+          <span id="kpiSimplify" class="kpi-value">10.0 m</span>
+          <span class="kpi-sub">Douglas-Peucker topology-safe</span>
+        </div>
+      </section>
+
+      <!-- Hero Map + Inspector & Provenance -->
+      <section class="hero-grid">
+        <div class="card map-card">
+          <div class="map-toolbar">
+            <div class="map-readout mono">
+              <span id="crsReadout">CRS: EPSG:4326</span>
+              <span>&bull;</span>
+              <span id="coordReadout">Cursor: —</span>
+              <span id="basemapNotice" class="basemap-notice"></span>
+            </div>
+            <div class="map-controls">
+              <select id="basemapSelect" class="select-light" title="Basemap Layer">
+                <option value="offline" selected>Basemap: Offline Grid</option>
+                <option value="carto_dark">Basemap: CARTO Dark</option>
+                <option value="osm">Basemap: OpenStreetMap</option>
+                <option value="satellite">Basemap: Esri Satellite</option>
+              </select>
+              <button id="btnZoomIn" class="btn btn-light" type="button" title="Zoom In">+</button>
+              <button id="btnZoomOut" class="btn btn-light" type="button" title="Zoom Out">&minus;</button>
+              <button id="btnResetView" class="btn btn-light" type="button" title="Fit map to polygons">Fit View</button>
+            </div>
+          </div>
+
+          <div id="mapView" class="map-viewport is-offline-grid" aria-label="Classified Land Cover Map"></div>
+
+          <!-- Shared Land Cover Fill Legend (exact color match with Feature 3) -->
+          <div class="legend-grid" id="structuredLegend" style="grid-template-columns: 2fr 1fr;">
+            <div class="legend-col">
+              <h3>Land Cover Fill (`ps4` + `full` Extended)</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch" style="background:#2A8C82"></i>Water</span>
+                <span class="legend-item"><i class="swatch" style="background:#7A8278"></i>Urban</span>
+                <span class="legend-item"><i class="swatch" style="background:#246B38"></i>Forest</span>
+                <span class="legend-item"><i class="swatch" style="background:#E5B82E"></i>Agriculture</span>
+                <span class="legend-item"><i class="swatch" style="background:#D8CFA8"></i>Barren</span>
+                <span class="legend-item"><i class="swatch" style="background:#659B38"></i>Plantation</span>
+                <span class="legend-item"><i class="swatch" style="background:#A39E52"></i>Uncertain</span>
+              </div>
+            </div>
+            <div class="legend-col">
+              <h3>Confidence / Fallback Tier</h3>
+              <div class="legend-items">
+                <span class="legend-item"><span class="badge b-pass">pass</span> &ge;72% Fitted</span>
+                <span class="legend-item"><span class="badge b-soft_flag">soft flag</span> Fallback / Mid</span>
+                <span class="legend-item"><span class="badge b-fail">fail</span> &lt;50%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2 id="inspectorTitle">Polygon Inspector</h2>
+              <button id="btnClearSelection" class="btn btn-light" type="button" style="display:none; padding:3px 8px;">Clear</button>
+            </div>
+            <div id="inspectorBox" class="card-body"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Provenance &amp; Reproducibility</h2>
+            </div>
+            <div class="card-body">
+              <div id="provenanceBox" class="kv-list">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Result Tables: Class Area Breakdown + Vectorized Polygons -->
+      <section class="tables-grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Class Area &amp; Confidence Breakdown</h2>
+            <span id="classCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Class</th><th>Area (ha)</th><th>Share</th><th>Polygons</th><th>Mean Conf</th></tr>
+              </thead>
+              <tbody id="classBreakdownTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Vectorized Land Cover Polygons</h2>
+            <span id="polyCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Class</th><th>Area (ha)</th><th>Confidence</th><th>Tier</th><th>Acquired</th></tr>
+              </thead>
+              <tbody id="polygonsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <footer class="caveats-grid">
+        <div>
+          <strong>Minimum Mapping Unit (0.5 ha)</strong>
+          Sliver polygons smaller than 0.5 ha (~50 Sentinel-2 10 m pixels) are filtered prior to GeoJSON export; threshold is configurable per query.
+        </div>
+        <div>
+          <strong>Douglas-Peucker Simplification</strong>
+          Vector boundaries use topology-preserving Douglas-Peucker simplification (default 10 m tolerance = 1 GSD pixel) for clean downstream GIS ingestion.
+        </div>
+        <div>
+          <strong>Cross-Module Reuse</strong>
+          GeoJSON outputs feed directly into Module 2 (`/v1/change`) and Feature 3 (`/v1/feasibility/corridor` `classified_geojson`) without re-running inference.
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+    onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';"
+  ></script>
+  <script type="module" src="/static/classify.js"></script>
+</body>
+</html>

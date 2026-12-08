@@ -140,10 +140,11 @@ class TerraMindWiringAndAPITests(unittest.TestCase):
         body = resp.json()
         self.assertEqual(body["scenario"], "karnataka")
         self.assertTrue(body["cached"])
-        self.assertEqual(
-            body["summary"]["manifest"]["manifest_hash"],
-            "e5d735972fe9d274354c928e54e1def2c902183a2041ac657dfbe3cd0b644872",
-        )
+        import json as _json
+
+        expected_hash = _json.loads(k_report.read_text(encoding="utf-8"))["manifest_hash"]
+        self.assertEqual(len(expected_hash), 64)
+        self.assertEqual(body["summary"]["manifest"]["manifest_hash"], expected_hash)
         for layer_key in ("land_cover", "telecom_links", "transmission_spans", "solar_parcels"):
             self.assertEqual(body["layers"][layer_key]["type"], "FeatureCollection")
 

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraMind-Sentinel2 — Multi-Date Change Detection</title>
+
+  <!-- Leaflet 1.9.4 (CDN-only, zero build step) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/theme.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =====================================================================
+         Persistent Left Sidebar: Hub Nav + Multi-Date Change Controls
+         ===================================================================== -->
+    <aside class="sidebar tm-scrollbar">
+      <div class="brand-block">
+        <div class="brand-row">
+          <span class="brand-logo">
+            <span class="brand-mark">TM</span>
+            <span>TerraLedger</span>
+          </span>
+          <span class="api-pill" title="Backend API connectivity">
+            <span id="apiStatusDot" class="status-dot"></span>
+            <span id="apiStatusText">Checking...</span>
+          </span>
+        </div>
+        <p id="shellModuleSubtitle" class="module-subtitle">
+          Module 2: Multi-Date Change Detection &amp; Persistence Engine
+        </p>
+      </div>
+
+      <a id="btnBackHome" class="hub-back-link" href="#">
+        <span>&larr;</span>
+        <span id="backHomeLabel">Back to Main Hub</span>
+      </a>
+
+      <!-- Collapsible Group 1: Cached Multi-Date Demo & Scheme -->
+      <details class="sidebar-group" open>
+        <summary class="sidebar-summary">Demo &amp; Class Scheme</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Class Scheme (`scheme=ps4|full`)
+            <select id="schemeSelect" class="select-dark">
+              <option value="full" selected>full — 6-Class Extended (+Barren, Plantation)</option>
+              <option value="ps4">ps4 — 4-Class Core (Water, Urban, Forest, Agri)</option>
+            </select>
+          </label>
+          <button id="btnLoadDemo" class="btn btn-accent" type="button">Load Cached Multi-Date Demo</button>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 2: Live Boundary + Multi-Date Query (POST /v1/change) -->
+      <details class="sidebar-group" open>
+        <summary class="sidebar-summary">Live Multi-Date Runner (`POST /v1/change`)</summary>
+        <div class="sidebar-group-body">
+          <label class="field-label">
+            Boundary Polygon GeoJSON (EPSG:4326)
+            <textarea id="boundaryInput" class="textarea-dark">{
+  "type": "Polygon",
+  "coordinates": [[[76.851, 14.008], [76.862, 14.008], [76.862, 14.017], [76.851, 14.017], [76.851, 14.008]]]
+}</textarea>
+          </label>
+          <div class="btn-row">
+            <label class="field-label" style="flex:1">
+              Before Start
+              <input id="beforeStart" class="input-dark" type="date" value="2024-01-15" />
+            </label>
+            <label class="field-label" style="flex:1">
+              Before End
+              <input id="beforeEnd" class="input-dark" type="date" value="2024-02-10" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <label class="field-label" style="flex:1">
+              After Start
+              <input id="afterStart" class="input-dark" type="date" value="2025-01-20" />
+            </label>
+            <label class="field-label" style="flex:1">
+              After End
+              <input id="afterEnd" class="input-dark" type="date" value="2025-02-14" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <label class="field-label" style="flex:1">
+              MMU (ha)
+              <input id="mmuInput" class="input-dark" type="number" step="0.05" min="0" value="0.25" />
+            </label>
+            <label class="field-label" style="flex:1">
+              Min Post Obs
+              <input id="minObsInput" class="input-dark" type="number" step="1" min="1" max="5" value="2" />
+            </label>
+          </div>
+          <div class="checkbox-row">
+            <label><input id="chkMidpointObs" type="checkbox" checked /> 3-date persistence check</label>
+            <label><input id="chkSuppressSpikes" type="checkbox" checked /> Suppress spikes</label>
+          </div>
+          <button id="btnRunChange" class="btn btn-accent" type="button">Run Change Detection</button>
+          <div id="changeStatus" class="inline-status"></div>
+        </div>
+      </details>
+
+      <!-- Collapsible Group 3: Reusable Connected Modules Panel -->
+      <details class="sidebar-group" id="moduleHooksCard" open>
+        <summary class="sidebar-summary">Platform Modules</summary>
+        <div id="moduleList" class="sidebar-group-body">Loading modules...</div>
+      </details>
+    </aside>
+
+    <!-- =====================================================================
+         Main Dashboard Workspace
+         ===================================================================== -->
+    <main class="main-area">
+      <header class="workspace-header">
+        <div class="title-cluster">
+          <h1 id="activeScenarioHeading">Multi-Date Change Detection</h1>
+          <span id="schemeBadge" class="badge b-info">SCHEME: FULL</span>
+          <span id="persistenceBadge" class="badge b-pass">Loading...</span>
+        </div>
+
+        <div class="layer-filter-bar" aria-label="Before / After / Diff Layer Controls">
+          <label class="filter-chip"><input id="chkChangePolygons" type="checkbox" checked /> Diff: Change Polygons</label>
+          <label class="filter-chip"><input id="chkBeforeLc" type="checkbox" /> Before Land Cover (T0)</label>
+          <label class="filter-chip"><input id="chkAfterLc" type="checkbox" /> After Land Cover (Tk)</label>
+          <label class="filter-chip"><input id="chkAoiBoundary" type="checkbox" checked /> AOI Boundary</label>
+        </div>
+      </header>
+
+      <!-- KPI Summary Strip -->
+      <section class="kpi-strip">
+        <div class="kpi-card">
+          <span class="kpi-label">Confirmed Changed Area</span>
+          <span id="kpiChangedHa" class="kpi-value">—</span>
+          <span id="kpiChangePct" class="kpi-sub">Share of AOI: —</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Significant Alerts / Gains</span>
+          <span id="kpiSigCount" class="kpi-value">—</span>
+          <span id="kpiPolyTotal" class="kpi-sub">Total polygons: —</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Persistence Trend Filter</span>
+          <span id="kpiSuppressed" class="kpi-value">—</span>
+          <span id="kpiObsCount" class="kpi-sub">Transient spikes suppressed</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Observation Window</span>
+          <span id="kpiWindow" class="kpi-value" style="font-size:var(--text-base)">—</span>
+          <span id="kpiDatesList" class="kpi-sub">Dates evaluated</span>
+        </div>
+      </section>
+
+      <!-- Hero Map + Transition Inspector & Provenance -->
+      <section class="hero-grid">
+        <div class="card map-card">
+          <div class="map-toolbar">
+            <div class="map-readout mono">
+              <span id="crsReadout">CRS: EPSG:4326</span>
+              <span>&bull;</span>
+              <span id="coordReadout">Cursor: —</span>
+              <span id="basemapNotice" class="basemap-notice"></span>
+            </div>
+            <div class="map-controls">
+              <select id="basemapSelect" class="select-light" title="Basemap Layer">
+                <option value="offline" selected>Basemap: Offline Grid</option>
+                <option value="carto_dark">Basemap: CARTO Dark</option>
+                <option value="osm">Basemap: OpenStreetMap</option>
+                <option value="satellite">Basemap: Esri Satellite</option>
+              </select>
+              <button id="btnZoomIn" class="btn btn-light" type="button" title="Zoom In">+</button>
+              <button id="btnZoomOut" class="btn btn-light" type="button" title="Zoom Out">&minus;</button>
+              <button id="btnResetView" class="btn btn-light" type="button" title="Fit map to AOI">Fit View</button>
+            </div>
+          </div>
+
+          <div id="mapView" class="map-viewport is-offline-grid" aria-label="Multi-Date Change Detection Map"></div>
+
+          <div class="legend-grid" id="structuredLegend" style="grid-template-columns: 1.35fr 1.35fr;">
+            <div class="legend-col">
+              <h3>Transition Diff Categories</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch" style="background:#EF4444"></i>Deforestation / Mining</span>
+                <span class="legend-item"><i class="swatch" style="background:#F97316"></i>Forest / Plant. Clearing</span>
+                <span class="legend-item"><i class="swatch" style="background:#EC4899"></i>Lake / Wetland Loss</span>
+                <span class="legend-item"><i class="swatch" style="background:#FACC15"></i>Peri-Urban / Fallow</span>
+                <span class="legend-item"><i class="swatch" style="background:#22C55E"></i>CAMPA Forest Gain</span>
+              </div>
+            </div>
+            <div class="legend-col">
+              <h3>Before / After Land Cover Fill</h3>
+              <div class="legend-items">
+                <span class="legend-item"><i class="swatch" style="background:#2A8C82"></i>Water</span>
+                <span class="legend-item"><i class="swatch" style="background:#7A8278"></i>Urban</span>
+                <span class="legend-item"><i class="swatch" style="background:#246B38"></i>Forest</span>
+                <span class="legend-item"><i class="swatch" style="background:#E5B82E"></i>Agriculture</span>
+                <span class="legend-item"><i class="swatch" style="background:#D8CFA8"></i>Barren</span>
+                <span class="legend-item"><i class="swatch" style="background:#659B38"></i>Plantation</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2 id="inspectorTitle">Transition Inspector</h2>
+              <button id="btnClearSelection" class="btn btn-light" type="button" style="display:none; padding:3px 8px;">Clear</button>
+            </div>
+            <div id="inspectorBox" class="card-body"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Provenance &amp; Reproducibility</h2>
+            </div>
+            <div class="card-body">
+              <div id="provenanceBox" class="kv-list">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Transition Matrix + Significant Change Polygons -->
+      <section class="tables-grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Land Cover Transition Matrix (ha, From &rarr; To)</h2>
+            <span id="matrixWindowLabel" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap" style="max-height:320px;">
+            <table class="matrix-table">
+              <thead id="matrixHead"></thead>
+              <tbody id="matrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Flagged Significant Change Polygons</h2>
+            <span id="changeCount" class="mono" style="color:var(--text-muted)"></span>
+          </div>
+          <div class="table-wrap" style="max-height:320px;">
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Transition</th><th>Category</th><th>Severity</th><th>Area (ha)</th><th>Persistence</th></tr>
+              </thead>
+              <tbody id="changesTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <footer class="caveats-grid">
+        <div>
+          <strong>BFAST / Breakpoint Scope Note</strong>
+          <span id="methodologyNoteText">Uses a discrete multi-observation persistence rule (&ge;2 post-baseline observations) to reject single-date cloud/phenology spikes; not a full harmonic BFAST seasonal decomposition.</span>
+        </div>
+        <div>
+          <strong>Shared Cross-Module Engine</strong>
+          Designed as the shared multi-date engine across deforestation/mining alerts, CAMPA afforestation audits, lake/tank shrinkage, and transmission corridor encroachment.
+        </div>
+        <div>
+          <strong>Classification Reuse</strong>
+          Consumes Module 1 (`land_cover_classification`) maps and pre-classified GeoJSONs directly rather than maintaining a duplicate classifier pipeline.
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+    onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';"
+  ></script>
+  <script type="module" src="/static/change.js"></script>
+</body>
+</html>
